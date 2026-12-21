@@ -1,0 +1,72 @@
+@keyframes drift-a {
+  from { transform: translate3d(0, 0, 0) scale(1); }
+  to { transform: translate3d(8vmax, 6vmax, 0) scale(1.1); }
+}
+
+@keyframes drift-b {
+  from { transform: translate3d(0, 0, 0) scale(1.05); }
+  to { transform: translate3d(-10vmax, -6vmax, 0) scale(0.95); }
+}
+
+@keyframes float {
+  0%, 100% { transform: translate3d(0, 0, 0); }
+  50% { transform: translate3d(0, -8px, 0); }
+}
+
+@keyframes spin {
+  to { transform: rotate(360deg); }
+}
+
+@keyframes ripple {
+  from { transform: scale(0.3); opacity: 1; }
+  to { transform: scale(1.4); opacity: 0; }
+}
+
+@keyframes press {
+  0% { transform: scale(1); }
+  35% { transform: scale(0.94); }
+  100% { transform: scale(1); }
+}
+
+@keyframes page-in {
+  from { opacity: 0; transform: translate3d(0, 14px, 0) scale(0.99); }
+  to { opacity: 1; transform: none; }
+}
+
+.float-slow {
+  animation: float 7s ease-in-out infinite;
+}
+
+/* Floating demo cards; the float pauses while hovered so the target stays still. */
+.float-card {
+  animation: float 9s ease-in-out infinite;
+}
+
+.float-card.hw-hover,
+.float-card:hover {
+  animation-play-state: paused;
+}
+
+.hw-press {
+  animation: press 0.4s var(--ease) !important;
+}
+
+.page-transition {
+  animation: page-in 0.5s var(--ease) both;
+}
+
+.app.is-paused .page-transition {
+  filter: saturate(0.6);
+  opacity: 0.75;
+  transition: opacity 0.4s var(--ease), filter 0.4s var(--ease);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
