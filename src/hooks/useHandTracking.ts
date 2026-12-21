@@ -1,6 +1,7 @@
 import type { HandLandmarker } from '@mediapipe/tasks-vision'
 import { cursorController } from '../controllers/cursorController'
 import { interactionController, labelOf } from '../controllers/interactionController'
+import { remoteController } from '../controllers/remoteController'
 import { scrollController } from '../controllers/scrollController'
 import { settingsStore } from '../state/settings'
 import { pushEvent, trackingStore, useTracking, type TrackingStatus } from '../state/trackingStore'
@@ -37,6 +38,7 @@ class HandTrackingEngine {
   private recognizer = new GestureRecognizer(settingsStore.get())
   private calibration: { start: number; samples: Array<{ x: number; y: number }>; lastSeen: number } | null = null
   private startToken = 0
+  private wakeLock: { release: () => Promise<void> } | null = null
 
   constructor() {
     settingsStore.subscribe(() => this.recognizer.setConfig(settingsStore.get()))
@@ -88,6 +90,7 @@ class HandTrackingEngine {
       trackingStore.set({ status: 'running', backend, message: '' })
       this.fpsWindowStart = performance.now()
       this.raf = requestAnimationFrame(this.loop)
+      void this.keepAwake()
     } catch (err) {
       this.teardownCamera()
       if (err instanceof CameraError) {
@@ -108,6 +111,8 @@ class HandTrackingEngine {
     this.running = false
     cancelAnimationFrame(this.raf)
     this.teardownCamera()
+    void this.wakeLock?.release().catch(() => undefined)
+    this.wakeLock = null
     this.hand = null
     this.calibration = null
     cursorController.lose()
@@ -131,6 +136,7 @@ class HandTrackingEngine {
     this.paused = true
     trackingStore.set({ status: 'paused' })
     interactionController.clearHover()
+    remoteController.state(true)
     pushEvent('pause', 'Interaction paused')
   }
 
@@ -138,6 +144,7 @@ class HandTrackingEngine {
     if (!this.running || !this.paused) return
     this.paused = false
     trackingStore.set({ status: 'running' })
+    remoteController.state(false)
     pushEvent('resume', 'Interaction resumed')
   }
 
@@ -151,6 +158,24 @@ class HandTrackingEngine {
   cancelCalibration() {
     this.calibration = null
     trackingStore.set({ calibrating: false, calibrationProgress: 0 })
+  }
+
+  /**
+   * Hands-free use means nobody touches the phone, so iOS would dim and lock it
+   * (which also stops the camera). The Screen Wake Lock API (Safari 16.4+) prevents that.
+   */
+  private async keepAwake() {
+    const nav = navigator as Navigator & { wakeLock?: { request: (t: 'screen') => Promise<{ release: () => Promise<void> }> } }
+    if (!nav.wakeLock || this.wakeLock) return
+    try {
+      const lock = await nav.wakeLock.request('screen')
+      this.wakeLock = lock
+      ;(lock as unknown as EventTarget).addEventListener?.('release', () => {
+        if (this.wakeLock === lock) this.wakeLock = null
+      })
+    } catch {
+      // Not allowed (e.g. low power mode); tracking still works while the screen is on.
+    }
   }
 
   private teardownCamera() {
@@ -172,7 +197,10 @@ class HandTrackingEngine {
     if (document.visibilityState === 'visible' && this.running) {
       const live = this.stream?.getVideoTracks().some((t) => t.readyState === 'live')
       if (!live) this.stop('disconnected', 'The camera was suspended while the page was in the background.')
-      else void this.video?.play().catch(() => undefined)
+      else {
+        void this.video?.play().catch(() => undefined)
+        void this.keepAwake() // wake locks are released when the page is hidden
+      }
     }
   }
 
@@ -228,6 +256,12 @@ class HandTrackingEngine {
       if (this.paused) {
         cursorController.setMode('paused')
         interactionController.clearHover()
+      } else if (remoteController.connected) {
+        // Remote mode: the phone is a controller; nothing on the phone itself is clicked.
+        interactionController.clearHover()
+        const target = cursorController.targetPosition
+        remoteController.move(target.x / window.innerWidth, target.y / window.innerHeight, now)
+        cursorController.setMode(out.gesture === 'pinch' ? 'pinch' : 'idle')
       } else {
         interactionController.updateHover(pos.x, pos.y)
         cursorController.setMode(
@@ -235,6 +269,7 @@ class HandTrackingEngine {
         )
       }
     } else if (!rawHand) {
+      if (remoteController.connected) remoteController.handLost()
       cursorController.lose()
       interactionController.clearHover()
     } else {
@@ -257,6 +292,12 @@ class HandTrackingEngine {
     switch (event.type) {
       case 'click': {
         if (!cursorController.visible) return
+        if (remoteController.connected) {
+          const target = cursorController.targetPosition
+          remoteController.click(target.x / window.innerWidth, target.y / window.innerHeight)
+          pushEvent('click', 'Clicked on the computer')
+          return
+        }
         const hit = interactionController.activate(x, y)
         pushEvent(hit ? 'click' : 'miss', hit ? `Selected “${hit.label}”` : 'Pinch: nothing to select here')
         break
@@ -265,6 +306,11 @@ class HandTrackingEngine {
         const invert = settingsStore.get().invertScroll
         // Default: hand moves up → content moves up (scrolls down the page), like a touchscreen.
         const dir: 1 | -1 = (event.direction === 'up') !== invert ? 1 : -1
+        if (remoteController.connected) {
+          remoteController.scroll(dir)
+          pushEvent('scroll', dir === 1 ? 'Scrolled down on the computer' : 'Scrolled up on the computer')
+          return
+        }
         const moved = scrollController.scroll(dir, x || window.innerWidth / 2, y || window.innerHeight / 2)
         pushEvent(
           'scroll',

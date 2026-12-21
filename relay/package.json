@@ -1,0 +1,10 @@
+{
+  "name": "handwave-relay",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "description": "Pairs a HANDWAVE phone with a desktop agent and forwards gesture messages. Never receives video.",
+  "scripts": { "start": "node server.js" },
+  "engines": { "node": ">=20" },
+  "dependencies": { "ws": "^8.18.0" }
+}

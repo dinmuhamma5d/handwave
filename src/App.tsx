@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { EventToast, HudBar, PausedBanner } from './components/HudBar'
 import { NavBar, type PageId } from './components/NavBar'
 import { VirtualCursor } from './components/VirtualCursor'
+import { Computer } from './pages/Computer'
 import { Dashboard } from './pages/Dashboard'
 import { InteractiveDemo } from './pages/InteractiveDemo'
 import { Settings } from './pages/Settings'
@@ -32,6 +33,7 @@ export default function App() {
           <div key={page} className="page-transition">
             {page === 'dashboard' && <Dashboard />}
             {page === 'demo' && <InteractiveDemo />}
+            {page === 'computer' && <Computer />}
             {page === 'settings' && <Settings />}
           </div>
           <NavBar page={page} onNavigate={setPage} />

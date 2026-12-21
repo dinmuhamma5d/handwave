@@ -10,6 +10,19 @@ A touchless, spatial web interface. Open it on a phone, allow the front camera, 
 | ✊ Fist held ~1 s | Pause interaction |
 | 🖐️ Open palm held still ~1 s (while paused) | Resume |
 
+## Control a computer (Mac / Windows)
+
+The **Computer** tab turns the phone into a touchless remote for a computer. iOS does not let any web page or app control other iPhone apps, so this drives a computer instead:
+
+```
+iPhone (HANDWAVE site, camera + gestures) ──wss──▶ relay/ (pairs by code) ──wss──▶ agent/ (moves the real mouse)
+```
+
+- `agent/`: Python desktop agent (`pyautogui` + `websockets`). Double-click `start-mac.command` or `start-windows.bat`; it prints a 6-character code. On macOS allow Terminal under Privacy & Security → Accessibility. The site also serves it as `downloads/handwave-agent.zip` (rebuild the zip after changing `agent/`).
+- `relay/`: tiny Node WebSocket server (Render web service `handwave-relay`). It only forwards cursor position, click, scroll and pause messages; phones are accepted only from `ALLOWED_ORIGINS`.
+- Gestures in remote mode: point = move the computer's mouse, pinch = left click, palm sweep = scroll, fist / palm hold = pause / resume. Nothing on the phone page is clicked while connected.
+- The free relay sleeps when idle; the first connection can take up to a minute.
+
 ## Run it
 
 ```bash

@@ -73,6 +73,11 @@ class CursorController {
     this.applyMode()
   }
 
+  /** Filtered (pre-interpolation) cursor target in px: lower latency, used for remote control. */
+  get targetPosition() {
+    return this.target
+  }
+
   get visible() {
     return this.mode !== 'hidden'
   }

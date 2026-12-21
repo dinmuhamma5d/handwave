@@ -1,8 +1,9 @@
-export type PageId = 'dashboard' | 'demo' | 'settings'
+export type PageId = 'dashboard' | 'demo' | 'computer' | 'settings'
 
 const ITEMS: Array<{ id: PageId; label: string; icon: string }> = [
   { id: 'dashboard', label: 'Control', icon: '◉' },
   { id: 'demo', label: 'Explore', icon: '✦' },
+  { id: 'computer', label: 'Computer', icon: '▭' },
   { id: 'settings', label: 'Settings', icon: '⚙︎' },
 ]
 
