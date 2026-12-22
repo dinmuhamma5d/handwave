@@ -2,6 +2,8 @@ import type { HandLandmarker } from '@mediapipe/tasks-vision'
 import { cursorController } from '../controllers/cursorController'
 import { interactionController, labelOf } from '../controllers/interactionController'
 import { remoteController } from '../controllers/remoteController'
+import { focusNavigator } from '../media/focusNavigator'
+import { mediaStore, playerController } from '../media/playerController'
 import { scrollController } from '../controllers/scrollController'
 import { settingsStore } from '../state/settings'
 import { pushEvent, trackingStore, useTracking, type TrackingStatus } from '../state/trackingStore'
@@ -38,6 +40,9 @@ class HandTrackingEngine {
   private recognizer = new GestureRecognizer(settingsStore.get())
   private calibration: { start: number; samples: Array<{ x: number; y: number }>; lastSeen: number } | null = null
   private startToken = 0
+  /** Element being dragged with a held pinch (e.g. the video timeline). */
+  private dragging: HTMLElement | null = null
+  private mediaContext = false
   private wakeLock: { release: () => Promise<void> } | null = null
 
   constructor() {
@@ -244,7 +249,15 @@ class HandTrackingEngine {
     const tooFar = !!rawHand && rawHand.palmSize < MIN_PALM_SIZE
     // Confidence check: a tiny, distant hand produces unreliable finger states.
     const hand = tooFar ? null : rawHand
+    this.mediaContext = this.isMediaContext()
+    const settings = settingsStore.get()
+    this.recognizer.setConfig({ ...settings, palmHold: this.mediaContext && settings.mediaPalmHold })
     const out = this.recognizer.update(hand, now, this.paused)
+    if (this.dragging) {
+      // Follow the finger while dragging; the pinch would otherwise freeze the cursor.
+      out.cursorWeight = 1
+      if (out.gesture !== 'pinch' || !hand) this.endDrag()
+    }
 
     if (this.calibration) this.updateCalibration(hand, now)
 
@@ -253,6 +266,10 @@ class HandTrackingEngine {
     if (hand && out.cursorVisible) {
       cursorController.update(hand.indexTip.x, hand.indexTip.y, now, out.cursorWeight)
       const pos = cursorController.position
+      if (this.dragging) {
+        const t = cursorController.targetPosition
+        this.dragging.dispatchEvent(new CustomEvent('hw:dragmove', { detail: { x: t.x, y: t.y } }))
+      }
       if (this.paused) {
         cursorController.setMode('paused')
         interactionController.clearHover()
@@ -269,6 +286,7 @@ class HandTrackingEngine {
         )
       }
     } else if (!rawHand) {
+      if (this.dragging) this.endDrag()
       if (remoteController.connected) remoteController.handLost()
       cursorController.lose()
       interactionController.clearHover()
@@ -298,11 +316,30 @@ class HandTrackingEngine {
           pushEvent('click', 'Clicked on the computer')
           return
         }
+        if (this.mediaContext && focusNavigator.armed()) {
+          const el = focusNavigator.focused!
+          focusNavigator.clear() // one pinch per focus selection
+          const done = interactionController.activateElement(el)
+          if (done) mediaFlashLabel(done.label)
+          return
+        }
+        const dragEl = document.elementFromPoint(x, y)?.closest<HTMLElement>('[data-hw-drag]')
+        if (dragEl) {
+          this.dragging = dragEl
+          const t = cursorController.targetPosition
+          dragEl.dispatchEvent(new CustomEvent('hw:dragstart', { detail: { x: t.x, y: t.y } }))
+          return
+        }
         const hit = interactionController.activate(x, y)
         pushEvent(hit ? 'click' : 'miss', hit ? `Selected “${hit.label}”` : 'Pinch: nothing to select here')
         break
       }
+      case 'palm_hold':
+        if (this.mediaContext) playerController.togglePlay()
+        break
       case 'swipe': {
+        if (this.handleMediaSwipe(event.direction, event.pose)) return
+        if (event.pose !== 'palm' || event.direction === 'left' || event.direction === 'right') return
         const invert = settingsStore.get().invertScroll
         // Default: hand moves up → content moves up (scrolls down the page), like a touchscreen.
         const dir: 1 | -1 = (event.direction === 'up') !== invert ? 1 : -1
@@ -325,6 +362,48 @@ class HandTrackingEngine {
         this.resume()
         break
     }
+  }
+
+  /** The player reacts to gestures when a video is loaded and the cursor is over it (or in cinema mode). */
+  private isMediaContext(): boolean {
+    if (!playerController.hasVideo) return false
+    if (mediaStore.get().cinema) return true
+    const { x, y } = cursorController.position
+    return !!document.elementFromPoint(x, y)?.closest('[data-hw-media]')
+  }
+
+  /** Returns true when the swipe was used by the media player. */
+  private handleMediaSwipe(direction: 'up' | 'down' | 'left' | 'right', pose: 'palm' | 'two'): boolean {
+    const s = settingsStore.get()
+    const horizontal = direction === 'left' || direction === 'right'
+    if (!this.mediaContext) {
+      if (horizontal && playerController.hasVideo && (s.mediaSeekSwipe || s.mediaFocusNav)) {
+        pushEvent('info', 'Point at the video first, then sweep to seek')
+        return true
+      }
+      return false
+    }
+    if (pose === 'two') {
+      if (horizontal && s.mediaFocusNav) focusNavigator.move(direction === 'right' ? 1 : -1)
+      return true
+    }
+    if (horizontal) {
+      if (s.mediaSeekSwipe) playerController.seekBy((direction === 'right' ? 1 : -1) * s.seekStepS)
+      return true
+    }
+    if (s.mediaVolumeSwipe) {
+      playerController.stepVolume(direction === 'up' ? 1 : -1)
+      return true
+    }
+    return false
+  }
+
+  private endDrag() {
+    const el = this.dragging
+    this.dragging = null
+    if (!el) return
+    const t = cursorController.targetPosition
+    el.dispatchEvent(new CustomEvent('hw:dragend', { detail: { x: t.x, y: t.y } }))
   }
 
   private updateCalibration(hand: ProcessedHand | null, now: number) {
@@ -368,6 +447,11 @@ class HandTrackingEngine {
       this.fpsWindowStart = now
     }
   }
+}
+
+/** Shows which control a pinch activated in the player's own feedback layer. */
+function mediaFlashLabel(label: string) {
+  mediaStore.set({ flash: { id: Date.now(), kind: 'info', text: label } })
 }
 
 export const trackingEngine = new HandTrackingEngine()

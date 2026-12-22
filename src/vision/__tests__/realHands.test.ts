@@ -22,7 +22,7 @@ describe('real hand photos', () => {
   it.each([
     ['pointing_up', 'point'],
     ['pointing_up_rotated', 'point'],
-    ['victory', 'point'],
+    ['victory', 'two_finger'],
     ['fist', 'fist'],
     ['right_hands', 'open_palm'],
     ['left_hands', 'open_palm'],

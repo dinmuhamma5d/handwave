@@ -12,6 +12,15 @@ export interface Settings {
   /** Swipe direction: false = hand up scrolls content up (like a touchscreen). */
   invertScroll: boolean
   showSkeleton: boolean
+  /** Media player gestures (YouTube). */
+  mediaPalmHold: boolean
+  palmHoldMs: number
+  mediaSeekSwipe: boolean
+  seekStepS: number
+  mediaVolumeSwipe: boolean
+  mediaFocusNav: boolean
+  /** Multiplier on how far a sweep must travel (1 = default). */
+  swipeScale: number
   /** Centre of the comfortable pointing area, in mirrored normalized camera space. */
   calibration: { x: number; y: number }
 }
@@ -23,6 +32,13 @@ export const DEFAULT_SETTINGS: Settings = {
   holdMs: 1000,
   invertScroll: false,
   showSkeleton: true,
+  mediaPalmHold: true,
+  palmHoldMs: 800,
+  mediaSeekSwipe: true,
+  seekStepS: 10,
+  mediaVolumeSwipe: true,
+  mediaFocusNav: true,
+  swipeScale: 1,
   calibration: { x: 0.5, y: 0.5 },
 }
 
@@ -31,6 +47,9 @@ export const SETTING_LIMITS = {
   smoothing: { min: 0, max: 1, step: 0.1 },
   pinchConfirmMs: { min: 40, max: 400, step: 20 },
   holdMs: { min: 500, max: 2000, step: 100 },
+  palmHoldMs: { min: 500, max: 2000, step: 100 },
+  seekStepS: { min: 5, max: 30, step: 5 },
+  swipeScale: { min: 0.6, max: 1.8, step: 0.1 },
 } as const
 
 const KEY = 'handwave.settings.v1'

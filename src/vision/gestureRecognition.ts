@@ -12,35 +12,47 @@ export const FIST_MAX_THUMB_REACH = 1.25
 
 /** Minimum time a non-pinch gesture must persist before it becomes the stable gesture. */
 export const STABLE_MS = 70
-/** A swipe must cover this much of the frame height… */
+/** A vertical swipe must cover this much of the frame height… */
 export const SWIPE_DISTANCE = 0.1
+/** …a horizontal one this much of the frame width… */
+export const SWIPE_DISTANCE_X = 0.12
 /** …within this window… */
 export const SWIPE_WINDOW_MS = 320
-/** …and then nothing else scrolls for this long. */
+/** …and then nothing else swipes for this long. */
 export const SWIPE_COOLDOWN_MS = 550
 /** A swipe in the opposite direction this soon is treated as the hand returning, not a new swipe. */
 export const SWIPE_RETURN_SUPPRESS_MS = 1000
-/** Palm must be held open this long before swipes are accepted (rejects transitions). */
+/** The swipe pose must be held this long before swipes are accepted (rejects transitions). */
 const SWIPE_ARM_MS = 150
 /** Holding still means the palm stays within this radius (frame fraction). */
 const HOLD_STILL_RADIUS = 0.08
+
+export type SwipeDirection = 'up' | 'down' | 'left' | 'right'
+export type SwipePose = 'palm' | 'two'
 
 export type GestureEvent =
   | { type: 'click' }
   | { type: 'pause' }
   | { type: 'resume' }
-  | { type: 'swipe'; direction: 'up' | 'down' }
+  | { type: 'palm_hold' }
+  | { type: 'swipe'; direction: SwipeDirection; pose: SwipePose }
 
 export interface GestureConfig {
   pinchConfirmMs: number
+  /** Fist (pause) / palm (resume) hold duration. */
   holdMs: number
+  /** When true, holding an open palm still while active emits `palm_hold` (e.g. play / pause). */
+  palmHold?: boolean
+  palmHoldMs?: number
+  /** Multiplies swipe distance thresholds (1 = default; higher = needs a bigger sweep). */
+  swipeScale?: number
 }
 
 export interface GestureOutput {
   gesture: GestureName
   events: GestureEvent[]
   holdProgress: number
-  holdKind: 'pause' | 'resume' | null
+  holdKind: 'pause' | 'resume' | 'toggle' | null
   /** 0..1: how much the cursor should follow the finger (damped while pinching). */
   cursorWeight: number
   cursorVisible: boolean
@@ -60,14 +72,21 @@ export function classifyHand(hand: ProcessedHand | null, pinching: boolean): Ges
   const fourExtended = f.index === 'extended' && f.middle === 'extended' && f.ring === 'extended' && f.pinky === 'extended'
   if (fourExtended && f.thumb !== 'curled') return 'open_palm'
 
+  // "V": index and middle up, ring and pinky folded.
+  if (f.index === 'extended' && f.middle === 'extended' && f.ring !== 'extended' && f.pinky !== 'extended') return 'two_finger'
+
   if (f.index === 'extended') return 'point'
   if (f.index === 'partial' && hand.pinchRatio < PINCH_APPROACH) return 'point'
   return 'hand'
 }
 
+const OPPOSITE: Record<SwipeDirection, SwipeDirection> = { up: 'down', down: 'up', left: 'right', right: 'left' }
+
 /**
  * Turns per-frame hand features into stable gestures and discrete events.
  * Pure state machine driven by timestamps, so it is unit-testable.
+ * Only one stable gesture exists at a time, so two commands can never fire
+ * from the same pose.
  */
 export class GestureRecognizer {
   private stable: GestureName = 'none'
@@ -80,7 +99,7 @@ export class GestureRecognizer {
   private holdAnchor: { x: number; y: number } | null = null
   private history: Array<{ t: number; x: number; y: number }> = []
   private lastSwipeAt = -Infinity
-  private lastSwipeDir: 'up' | 'down' | null = null
+  private lastSwipeDir: SwipeDirection | null = null
   private config: GestureConfig
 
   constructor(config: GestureConfig) {
@@ -124,37 +143,45 @@ export class GestureRecognizer {
       if (this.stable === 'pinch') this.pinchConsumed = false
     }
 
-    // GESTURE 2: pinch → exactly one click per pinch (latched until the fingers separate).
+    // Pinch → exactly one click per pinch (latched until the fingers separate).
     if (this.stable === 'pinch' && !this.pinchConsumed) {
       this.pinchConsumed = true
       if (!paused) events.push({ type: 'click' })
     }
 
-    // GESTURES 3 & 5: hold a fist to pause, hold an open palm (while paused) to resume.
+    // Holds: fist pauses, palm resumes (while paused) or toggles (palm_hold, while active).
     let holdProgress = 0
     let holdKind: GestureOutput['holdKind'] = null
     const holdingFist = this.stable === 'fist' && !paused
-    const holdingPalm = this.stable === 'open_palm' && paused
+    const holdingPalm = this.stable === 'open_palm' && (paused || !!this.config.palmHold)
     if (hand && (holdingFist || holdingPalm)) {
-      holdKind = holdingFist ? 'pause' : 'resume'
+      holdKind = holdingFist ? 'pause' : paused ? 'resume' : 'toggle'
+      const duration = holdKind === 'toggle' ? (this.config.palmHoldMs ?? 800) : this.config.holdMs
       const anchor = this.holdAnchor
       if (!anchor || Math.hypot(hand.palmCenter.x - anchor.x, hand.palmCenter.y - anchor.y) > HOLD_STILL_RADIUS) {
         // Moved too much: restart the hold so a passing gesture never triggers it.
         this.holdAnchor = { x: hand.palmCenter.x, y: hand.palmCenter.y }
         this.holdStart = now
       }
-      holdProgress = Math.min(1, (now - this.holdStart) / this.config.holdMs)
+      holdProgress = Math.min(1, (now - this.holdStart) / duration)
       if (holdProgress >= 1 && !this.holdFired) {
         this.holdFired = true
-        events.push({ type: holdingFist ? 'pause' : 'resume' })
+        events.push({ type: holdKind === 'pause' ? 'pause' : holdKind === 'resume' ? 'resume' : 'palm_hold' })
       }
       if (this.holdFired) holdProgress = 0
     }
 
-    // GESTURE 4: a deliberate vertical sweep of the open palm scrolls.
-    if (hand && this.stable === 'open_palm' && !paused && now - this.stableSince >= SWIPE_ARM_MS) {
-      const swipe = this.detectSwipe(hand, now)
-      if (swipe) events.push({ type: 'swipe', direction: swipe })
+    // Deliberate sweeps of an open palm or a "V" become swipe events.
+    const swipePose: SwipePose | null = this.stable === 'open_palm' ? 'palm' : this.stable === 'two_finger' ? 'two' : null
+    if (hand && swipePose && !paused && now - this.stableSince >= SWIPE_ARM_MS) {
+      const direction = this.detectSwipe(hand, now)
+      if (direction) {
+        events.push({ type: 'swipe', direction, pose: swipePose })
+        // A sweep is never also a hold.
+        this.holdAnchor = { x: hand.palmCenter.x, y: hand.palmCenter.y }
+        this.holdStart = now
+        holdProgress = 0
+      }
     } else {
       this.history = []
     }
@@ -175,20 +202,23 @@ export class GestureRecognizer {
     }
   }
 
-  private detectSwipe(hand: ProcessedHand, now: number): 'up' | 'down' | null {
+  private detectSwipe(hand: ProcessedHand, now: number): SwipeDirection | null {
     const { x, y } = hand.palmCenter
     this.history.push({ t: now, x, y })
     while (this.history.length && now - this.history[0].t > SWIPE_WINDOW_MS) this.history.shift()
     if (now - this.lastSwipeAt < SWIPE_COOLDOWN_MS) return null
 
+    const scale = this.config.swipeScale ?? 1
     const oldest = this.history[0]
     const dy = y - oldest.y
     const dx = x - oldest.x
-    if (Math.abs(dy) < SWIPE_DISTANCE || Math.abs(dy) < Math.abs(dx) * 1.5) return null
+    let direction: SwipeDirection | null = null
+    if (Math.abs(dy) >= SWIPE_DISTANCE * scale && Math.abs(dy) >= Math.abs(dx) * 1.5) direction = dy < 0 ? 'up' : 'down'
+    else if (Math.abs(dx) >= SWIPE_DISTANCE_X * scale && Math.abs(dx) >= Math.abs(dy) * 1.5) direction = dx < 0 ? 'left' : 'right'
+    if (!direction) return null
 
-    const direction = dy < 0 ? 'up' : 'down'
     this.history = []
-    if (this.lastSwipeDir && direction !== this.lastSwipeDir && now - this.lastSwipeAt < SWIPE_RETURN_SUPPRESS_MS) {
+    if (this.lastSwipeDir && direction === OPPOSITE[this.lastSwipeDir] && now - this.lastSwipeAt < SWIPE_RETURN_SUPPRESS_MS) {
       // The hand is travelling back to its starting point after a swipe.
       this.lastSwipeAt = now
       return null

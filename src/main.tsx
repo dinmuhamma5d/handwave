@@ -6,6 +6,7 @@ import { trackingStore } from './state/trackingStore'
 import './styles/global.css'
 import './styles/glass.css'
 import './styles/animations.css'
+import './styles/media.css'
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

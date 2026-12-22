@@ -66,6 +66,41 @@ export function Settings() {
         </GlassCard>
 
         <GlassCard depth={2}>
+          <h3 className="card-title">Video player gestures</h3>
+          <Toggle label="Hold open palm to play / pause" checked={s.mediaPalmHold} onChange={(v) => settingsStore.set({ mediaPalmHold: v })} />
+          <Stepper
+            label="Palm hold time"
+            value={s.palmHoldMs}
+            {...SETTING_LIMITS.palmHoldMs}
+            format={(v) => `${(v / 1000).toFixed(1)} s`}
+            onChange={(v) => settingsStore.set({ palmHoldMs: v })}
+          />
+          <Toggle label="Sweep left / right to seek" checked={s.mediaSeekSwipe} onChange={(v) => settingsStore.set({ mediaSeekSwipe: v })} />
+          <Stepper
+            label="Seek step"
+            value={s.seekStepS}
+            {...SETTING_LIMITS.seekStepS}
+            format={(v) => `${v} s`}
+            onChange={(v) => settingsStore.set({ seekStepS: v })}
+          />
+          <Toggle
+            label="Sweep up / down for volume"
+            hint="On iPhone this switches sound on / off"
+            checked={s.mediaVolumeSwipe}
+            onChange={(v) => settingsStore.set({ mediaVolumeSwipe: v })}
+          />
+          <Toggle label="Two-finger sweep moves between controls" checked={s.mediaFocusNav} onChange={(v) => settingsStore.set({ mediaFocusNav: v })} />
+          <Stepper
+            label="Sweep distance"
+            value={s.swipeScale}
+            {...SETTING_LIMITS.swipeScale}
+            format={(v) => `${v.toFixed(1)}×`}
+            onChange={(v) => settingsStore.set({ swipeScale: v })}
+            hint="Raise it if sweeps trigger by accident; lower it if they are hard to trigger. Also applies to scrolling."
+          />
+        </GlassCard>
+
+        <GlassCard depth={2}>
           <h3 className="card-title">Camera &amp; tracking</h3>
           <div className="status-row">
             <span className="status-row__label">Camera status</span>

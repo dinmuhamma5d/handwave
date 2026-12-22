@@ -121,7 +121,7 @@ describe('GestureRecognizer', () => {
     const events: GestureEvent[] = []
     // Sweep up by 0.25 of the frame in ~200 ms.
     for (let i = 0; i <= 6; i++, t += 33) events.push(...r.update(PALM(0.6 - i * 0.04), t, false).events)
-    expect(events).toEqual([{ type: 'swipe', direction: 'up' }])
+    expect(events).toEqual([{ type: 'swipe', direction: 'up', pose: 'palm' }])
 
     // Hand drifts back down right away: must not scroll the other way.
     const back: GestureEvent[] = []
@@ -134,10 +134,10 @@ describe('GestureRecognizer', () => {
     t += 233
     const again: GestureEvent[] = []
     for (let i = 0; i <= 6; i++, t += 33) again.push(...r.update(PALM(0.6 - i * 0.04), t, false).events)
-    expect(again).toEqual([{ type: 'swipe', direction: 'up' }])
+    expect(again).toEqual([{ type: 'swipe', direction: 'up', pose: 'palm' }])
   })
 
-  it('ignores slow drift and horizontal movement', () => {
+  it('ignores slow drift, and reads a horizontal sweep as left/right (never as scroll)', () => {
     const r = new GestureRecognizer(config)
     run(r, PALM(0.5), 0, 300)
     const events: GestureEvent[] = []
@@ -146,8 +146,38 @@ describe('GestureRecognizer', () => {
     // Horizontal sweep (with slight vertical wobble) on a fresh recognizer.
     const r2 = new GestureRecognizer(config)
     run(r2, hand(all('extended'), { x: 0.3, y: 0.5 }), 0, 300)
-    for (let i = 0, t = 333; i < 7; i++, t += 33) events.push(...r2.update(hand(all('extended'), { x: 0.3 + i * 0.06, y: 0.5 + i * 0.012 }), t, false).events)
+    const horizontal: GestureEvent[] = []
+    for (let i = 0, t = 333; i < 7; i++, t += 33) horizontal.push(...r2.update(hand(all('extended'), { x: 0.3 + i * 0.06, y: 0.5 + i * 0.012 }), t, false).events)
     expect(events).toHaveLength(0)
+    expect(horizontal).toEqual([{ type: 'swipe', direction: 'right', pose: 'palm' }])
+  })
+
+  it('reports two-finger sweeps with their own pose', () => {
+    const r = new GestureRecognizer(config)
+    const V = (x: number) => hand({ index: 'extended', middle: 'extended' }, { x })
+    expect(classifyHand(V(0.5), false)).toBe('two_finger')
+    run(r, V(0.6), 0, 300)
+    const events: GestureEvent[] = []
+    for (let i = 0, t = 333; i < 7; i++, t += 33) events.push(...r.update(V(0.6 - i * 0.05), t, false).events)
+    expect(events).toEqual([{ type: 'swipe', direction: 'left', pose: 'two' }])
+  })
+
+  it('emits palm_hold only when enabled, only once, and not after a sweep', () => {
+    const off = new GestureRecognizer(config)
+    expect(run(off, PALM(), 0, 2000).events.some((e) => e.type === 'palm_hold')).toBe(false)
+
+    const on = new GestureRecognizer({ ...config, palmHold: true, palmHoldMs: 800 })
+    const held = run(on, PALM(), 0, 2500)
+    expect(held.events.filter((e) => e.type === 'palm_hold')).toHaveLength(1)
+
+    // Sweep after a short still moment: the sweep fires, the hold does not.
+    const r = new GestureRecognizer({ ...config, palmHold: true, palmHoldMs: 800 })
+    run(r, PALM(0.6), 0, 400)
+    const ev: GestureEvent[] = []
+    let t = 433
+    for (let i = 0; i <= 6; i++, t += 33) ev.push(...r.update(PALM(0.6 - i * 0.04), t, false).events)
+    for (let i = 0; i < 15; i++, t += 33) ev.push(...r.update(PALM(0.36), t, false).events) // 500 ms still
+    expect(ev).toEqual([{ type: 'swipe', direction: 'up', pose: 'palm' }])
   })
 
   it('damps the cursor while fingers approach a pinch', () => {

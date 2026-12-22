@@ -70,6 +70,11 @@ class InteractionController {
     const target = this.resolve(x, y)
     spawnRipple(x, y, !!target)
     if (!target) return null
+    return this.activateElement(target, now)
+  }
+
+  /** Activates a specific element (used by two-finger focus navigation). */
+  activateElement(target: HTMLElement, now = performance.now()): { label: string } | null {
     if (this.lastActivated && this.lastActivated.el === target && now - this.lastActivated.at < DUPLICATE_GUARD_MS) {
       return null
     }

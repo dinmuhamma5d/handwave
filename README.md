@@ -10,6 +10,26 @@ A touchless, spatial web interface. Open it on a phone, allow the front camera, 
 | ✊ Fist held ~1 s | Pause interaction |
 | 🖐️ Open palm held still ~1 s (while paused) | Resume |
 
+## YouTube
+
+The **YouTube** tab embeds the official YouTube IFrame Player (`playsinline`, own controls) and drives it from the same gesture engine. Point at the video, then:
+
+| Gesture | Action |
+| --- | --- |
+| 🖐️ Hold an open palm still (0.8 s) | Play / pause |
+| 🖐️ Sweep left / right | Seek −/+ 10 s |
+| 🖐️ Sweep up / down | Volume ±10 (iPhone: sound on / off) |
+| 🤏 Hold a pinch on the timeline, move, release | Scrub |
+| ✌️ Sweep two fingers left / right | Move a focus ring between controls; the next pinch presses it |
+| ✊ Hold a fist | Pause all gestures (as everywhere) |
+
+All of these can be switched off or tuned in Settings → Video player gestures.
+
+- **Search** uses the YouTube Data API v3 and needs `VITE_YOUTUBE_API_KEY` at build time (restrict the key to the site's domain). Without it, paste any youtube.com / youtu.be / shorts link.
+- **iPhone limits:** iOS ignores programmatic volume (hardware buttons only), there is no Fullscreen API for an embedded cross-origin player (HANDWAVE has a cinema mode instead), and the first playback may need one real tap on the video.
+- **Open in YouTube** links leave HANDWAVE; gestures cannot control another app or tab.
+- Add `?perf` to the URL for an on-screen performance meter (display fps, stutters, detection rate and cost).
+
 ## Control a computer (Mac / Windows)
 
 The **Computer** tab turns the phone into a touchless remote for a computer. iOS does not let any web page or app control other iPhone apps, so this drives a computer instead:

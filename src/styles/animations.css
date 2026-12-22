@@ -52,10 +52,11 @@
 }
 
 .page-transition {
-  animation: page-in 0.5s var(--ease) both;
+  /* backwards, not both: a filled transform would trap position:fixed children (cinema mode). */
+  animation: page-in 0.5s var(--ease) backwards;
 }
 
-.app.is-paused .page-transition {
+.app.is-paused:not(.is-cinema) .page-transition {
   filter: saturate(0.6);
   opacity: 0.75;
   transition: opacity 0.4s var(--ease), filter 0.4s var(--ease);
@@ -69,4 +70,21 @@
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
   }
+}
+
+/*
+ * While the camera runs, every blurred glass panel would otherwise be
+ * re-composited each frame because the ambient orbs and floating cards move
+ * underneath it. Freeze those decorative animations during tracking so the
+ * GPU budget goes to hand tracking and the cursor.
+ */
+.app.is-tracking .ambient__orb,
+.app.is-tracking .float-card,
+.app.is-tracking .float-slow {
+  animation-play-state: paused;
+}
+
+@keyframes flash-in {
+  from { opacity: 0; transform: translate(-50%, -50%) scale(0.92); }
+  to { opacity: 1; transform: translate(-50%, -50%) scale(1); }
 }

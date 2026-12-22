@@ -4,6 +4,7 @@ const ICONS: Record<GestureName, string> = {
   none: '○',
   hand: '✋',
   point: '☝️',
+  two_finger: '✌️',
   pinch: '🤏',
   open_palm: '🖐️',
   fist: '✊',
@@ -42,9 +43,13 @@ export function GestureIndicator({ compact = false }: { compact?: boolean }) {
               ? 'Keep holding to pause…'
               : holdKind === 'resume' && holdProgress > 0
                 ? 'Keep holding to resume…'
+                : holdKind === 'toggle' && holdProgress > 0
+                  ? 'Hold still to play / pause…'
                 : gesture === 'point'
                   ? 'Pinch to select'
-                  : gesture === 'open_palm'
+                  : gesture === 'two_finger'
+                    ? 'Sweep left / right to move between controls'
+                    : gesture === 'open_palm'
                     ? 'Sweep up or down to scroll'
                     : gesture === 'fist'
                       ? 'Hold to pause'

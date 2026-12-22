@@ -12,7 +12,7 @@ export type TrackingStatus =
   | 'disconnected'
   | 'error'
 
-export type GestureName = 'none' | 'hand' | 'point' | 'pinch' | 'open_palm' | 'fist'
+export type GestureName = 'none' | 'hand' | 'point' | 'two_finger' | 'pinch' | 'open_palm' | 'fist'
 
 export interface TrackingEvent {
   id: number
@@ -28,7 +28,7 @@ export interface TrackingState {
   gesture: GestureName
   /** 0..1 progress of the fist (pause) or palm (resume) hold. */
   holdProgress: number
-  holdKind: 'pause' | 'resume' | null
+  holdKind: 'pause' | 'resume' | 'toggle' | null
   fps: number
   inferenceMs: number
   backend: 'GPU' | 'CPU' | null
@@ -70,6 +70,7 @@ export const GESTURE_LABELS: Record<GestureName, string> = {
   none: 'No hand',
   hand: 'Hand detected',
   point: 'Pointing',
+  two_finger: 'Two fingers',
   pinch: 'Pinch',
   open_palm: 'Open palm',
   fist: 'Closed fist',
